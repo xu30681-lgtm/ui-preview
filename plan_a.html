@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;font-family:-apple-system,'SF Pro SC','PingFang SC','Noto Sans SC',sans-serif;color:#1d1d1f;position:relative;overflow-x:hidden;padding:28px 36px 60px;background:#f2f4f8;}
+body::before,body::after{content:"";position:fixed;border-radius:50%;filter:blur(90px);z-index:0;opacity:.5}
+body::before{width:560px;height:560px;background:#a8c8ff;top:-140px;left:-120px}
+body::after{width:520px;height:520px;background:#ffc9de;bottom:-160px;right:-100px}
+.blob{position:fixed;border-radius:50%;filter:blur(100px);z-index:0;opacity:.38}
+.b1{width:420px;height:420px;background:#b8f2d8;top:30%;right:8%}
+.b2{width:380px;height:380px;background:#ffe3b3;bottom:10%;left:22%}
+.wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto}
+.glass{background:rgba(255,255,255,.55);backdrop-filter:blur(40px) saturate(1.8);border:1px solid rgba(255,255,255,.65);border-radius:26px;box-shadow:0 8px 32px rgba(31,38,135,.12), inset 0 1px 0 rgba(255,255,255,.8)}
+h1{font-size:40px;font-weight:900;letter-spacing:-1px;}
+.sub{color:#585866;font-size:14px;margin-top:6px;font-weight:500}
+.top{display:flex;justify-content:space-between;align-items:flex-end;margin:10px 0 26px}
+.nav{display:flex;gap:8px}
+.nav span{padding:9px 18px;border-radius:99px;font-size:13px;font-weight:700;background:rgba(255,255,255,.5);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.8)}
+.nav span.on{background:#1d1d1f;color:#fff;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.tile{padding:22px;border-radius:26px;position:relative;overflow:hidden}
+.tile .k{font-size:12.5px;color:#585866;font-weight:700}
+.tile .v{font-size:36px;font-weight:900;margin-top:8px;font-variant-numeric:tabular-nums}
+.tile .d{font-size:12px;margin-top:6px;color:#585866;font-weight:500}
+
+.sect{margin-top:22px;padding:22px 26px}
+.sect h2{font-size:17px;font-weight:800;margin-bottom:14px;display:flex;justify-content:space-between}
+.sect h2 small{font-weight:600;color:#585866;font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:14px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.85);font-size:13px;font-weight:700;margin:0 8px 8px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#34c759;box-shadow:0 0 10px #34c759aa}
+.eco{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.eco .e{display:flex;align-items:center;gap:10px;padding:13px;border-radius:18px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.9)}
+.logo{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;color:#fff;flex:none}
+.e .n{font-size:13px;font-weight:800}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:#585866;font-weight:700;font-size:12px;padding:8px 10px;border-bottom:1.5px solid rgba(0,0,0,.1)}
+td{padding:10px;border-bottom:1px solid rgba(0,0,0,.05);font-weight:500}
+.plate{font-weight:800;background:#1d1d1f;color:#fff;padding:3px 9px;border-radius:7px;font-size:12px}
+.done td{opacity:.4}
+</style></head><body>
+<div class="blob b1"></div><div class="blob b2"></div>
+<div class="wrap">
+<div class="top"><div><h1>徐氏驾驶舱</h1><div class="sub">12月3日 星期三 · 数据实时同步中</div></div>
+<div class="nav"><span class="on">总览</span><span>模型路由</span><span>出车</span><span>会议</span><span>生态</span><span>导航</span></div></div>
+<div class="grid">
+<div class="glass tile t1"><div class="k">今日网关调用</div><div class="v">3</div><div class="d">较昨日 +3</div></div>
+<div class="glass tile t2"><div class="k">Token 消耗</div><div class="v">54</div><div class="d">本月配额充足</div></div>
+<div class="glass tile t3"><div class="k">OpenCode 用量</div><div class="v">0%</div><div class="d">周 9% · 月 35%</div></div>
+<div class="glass tile t4"><div class="k">Quick 配额</div><div class="v">5/600</div><div class="d">滚动窗口正常</div></div>
+</div>
+<div class="glass sect"><h2>每日出车 <small>在途 11/11</small></h2>
+<table><tr><th>时间</th><th>车辆</th><th>驾驶员</th><th>用车人</th><th>目的地</th><th>状态</th></tr>
+<tr><td>17:03</td><td><span class="plate">沪GP8288</span></td><td>胡海港</td><td>周 · 公司领导</td><td>→ 宁波</td><td><span class="dot"></span> 在途</td></tr>
+<tr><td>15:20</td><td><span class="plate">浙B95W9Q</span></td><td>乐军良</td><td>王 · 综合办</td><td>→ 北仑</td><td><span class="dot"></span> 在途</td></tr>
+<tr class="done"><td>08:30</td><td><span class="plate">浙B12345</span></td><td>李强</td><td>刘 · 工程部</td><td>→ 镇海</td><td>已返回</td></tr></table></div>
+<div class="glass sect"><h2>生态 · 品牌矩阵 <small>自建底座 / AI 服务 / 基础设施</small></h2>
+<div class="eco">
+<div class="e"><div class="logo" style="background:#7c5cff">V</div><div class="n">记忆底座</div></div>
+<div class="e"><div class="logo" style="background:#b77df3">O</div><div class="n">知识底座</div></div>
+<div class="e"><div class="logo" style="background:#0a64d8">G</div><div class="n">AI Gateway</div></div>
+<div class="e"><div class="logo" style="background:#30d158">L</div><div class="n">LightVela</div></div>
+<div class="e"><div class="logo" style="background:#ff9f0a">A</div><div class="n">Agent Mail</div></div>
+<div class="e"><div class="logo" style="background:#1d1d1f">S</div><div class="n">AI Studio</div></div>
+</div></div>
+<div class="glass sect"><h2>服务心跳 <small>6/6 全部正常</small></h2>
+<span class="chip"><span class="dot"></span>quickproxy</span><span class="chip"><span class="dot"></span>cloudflared</span><span class="chip"><span class="dot"></span>vaultwarden</span><span class="chip"><span class="dot"></span>vw_backup</span><span class="chip"><span class="dot"></span>gate_listener</span><span class="chip"><span class="dot"></span>auto_router</span>
+</div>
+</div></body></html>
