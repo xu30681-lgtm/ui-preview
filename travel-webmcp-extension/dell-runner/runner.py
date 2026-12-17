@@ -331,7 +331,18 @@ def run_once(args) -> int:
             proc.kill()
 
 
-def _cdp_click(cdp, rect):
+def _cdp_click(cdp, rect, label=''):
+    if label and '提交' in label and label != '重新提交':
+        raise RuntimeError('黑名单拒绝点击: ' + label)
+    # 元素级黑名单：读坐标处实际元素文本，防标签与元素不一致
+    try:
+        txt = cdp.evaluate(
+            "(()=>{const e=document.elementFromPoint(%s,%s);"
+            "return e?(e.textContent||'').trim().slice(0,40):''})()" % (rect["x"], rect["y"])) or ""
+    except Exception:
+        txt = ""
+    if txt and '提交' in txt and txt != '重新提交' and label != '重新提交':
+        raise RuntimeError('黑名单拒绝点击(元素文本): ' + txt)
     for t in ("mousePressed", "mouseReleased"):
         cdp.call("Input.dispatchMouseEvent",
                  {"type": t, "x": rect["x"], "y": rect["y"], "button": "left", "clickCount": 1})
@@ -360,7 +371,7 @@ def _pick_date(cdp, label, nth, datestr):
         "return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
     if not rect:
         return False, f"{label}行未找到"
-    time.sleep(0.8); _cdp_click(cdp, rect)
+    time.sleep(0.8); _cdp_click(cdp, rect, label)
     if not _wait(cdp, f"document.body.innerText.includes({json.dumps(month_title, ensure_ascii=False)})", 10):
         return False, f"日历未打开或无{month_title}"
     rect = cdp.evaluate(
@@ -405,17 +416,19 @@ def _pick_date(cdp, label, nth, datestr):
         f"const days=[...box.querySelectorAll('*')].filter(e=>e.children.length===0&&(e.textContent||'').trim()==='{int(d)}');"
         "if(!days.length)return null;const r=days[0].getBoundingClientRect();"
         "return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
-    _cdp_click(cdp, rect2 or rect); time.sleep(1.5)
+    _cdp_click(cdp, rect2 or rect, '日期'); time.sleep(1.5)
     # 有确认按钮则点
     btn = cdp.evaluate(
-        "(()=>{const e=[...document.querySelectorAll('button,div,span')]"
+        "(()=>{const boxes=[...document.querySelectorAll('.calendarWrapper,.van-popup,.popup-component,[class*=picker],[class*=calendar]')].filter(b=>b.getBoundingClientRect().height>50);"
+        "if(!boxes.length)return null;const scope=boxes[boxes.length-1];"
+        "const e=[...scope.querySelectorAll('button,div,span')]"
         ".filter(e=>(e.textContent||'').trim()==='确定'&&e.children.length<=1);"
         "if(!e.length)return null;const t=e[e.length-1];const r=t.getBoundingClientRect();"
         "return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null})()")
     if btn:
-        _cdp_click(cdp, btn); time.sleep(1)
+        _cdp_click(cdp, btn, '确定'); time.sleep(1)
     # 日历选完不自动关：点顶部空白关闭
-    _cdp_click(cdp, {"x": 195, "y": 60}); time.sleep(1)
+    _cdp_click(cdp, {"x": 195, "y": 60}, '关闭弹层'); time.sleep(1)
     val = _field_value(cdp, label, nth)
     return (datestr in val), ("ok" if datestr in val else f"日期回读未生效：{val[:60]}")
 
@@ -441,7 +454,7 @@ def _pick_option(cdp, label, nth, value):
             "return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
         if not rect:
             return False, f"{label}行未找到"
-        time.sleep(1.2); _cdp_click(cdp, rect); time.sleep(2)
+        time.sleep(1.2); _cdp_click(cdp, rect, label); time.sleep(2)
         rect = cdp.evaluate(
             "(()=>{const e=[...document.querySelectorAll('li,div,span,p,button')]"
             f".filter(e=>e.children.length<=2&&(e.textContent||'').trim()==={json.dumps(value, ensure_ascii=False)}&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().top>-50&&e.getBoundingClientRect().top<900);"
@@ -457,20 +470,22 @@ def _pick_option(cdp, label, nth, value):
             "const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
         if not rect:
             continue
-        _cdp_click(cdp, rect); time.sleep(1.5)
+        _cdp_click(cdp, rect, value); time.sleep(1.5)
         btn = cdp.evaluate(
-            "(()=>{const e=[...document.querySelectorAll('button,div,span')]"
+            "(()=>{const boxes=[...document.querySelectorAll('.van-popup,.popup-component,[class*=picker]')].filter(b=>b.getBoundingClientRect().height>50);"
+            "if(!boxes.length)return null;const scope=boxes[boxes.length-1];"
+            "const e=[...scope.querySelectorAll('button,div,span')]"
             ".filter(e=>(e.textContent||'').trim()==='确定'&&e.children.length<=1);"
             "if(!e.length)return null;const t=e[e.length-1];const r=t.getBoundingClientRect();"
             "return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null})()")
         if btn:
-            _cdp_click(cdp, btn); time.sleep(1.5)
+            _cdp_click(cdp, btn, '确定'); time.sleep(1.5)
     val = _field_value(cdp, label, nth)
     return (value in val), ("ok" if value in val else f"选后回读未生效：{val[:60]}")
 
 MODE_CODES = {"国内机票": (1, "国内机票"), "火车": (2, "火车"), "汽车": (3, "汽车"),
               "其他": (4, "其他"), "国际机票": (5, "国际机票")}
-CITY_CODES = {"宁波市": "NGB", "杭州市": "HGH", "吉隆坡": "KUL"}
+CITY_CODES = {"宁波市": "NGB", "杭州市": "HGH", "吉隆坡": "KUL", "舟山市": "HSN"}  # HSN: 站点自有 citylist20191017.js 实查
 CITY_IDS = {"宁波市": "330200", "杭州市": "330100", "舟山市": "330900"}
 
 def _set_legs_vue(cdp, legs):
@@ -528,7 +543,7 @@ def _set_legs_vue(cdp, legs):
     const walk = (v, d) => {
       if (d > 6) return;
       if (v.$data && 'cityList' in v.$data) cityComps.push(v);
-      if (v.$data && 'tipIcon' in v.$data) dateComps.push(v);
+      if (v.$data && 'showValueStartList' in v.$data && 'tipIcon' in v.$data && !('cityList' in v.$data)) dateComps.push(v);
       (v.$children || []).forEach(c => walk(c, d + 1));
     };
     walk(rv, 0);
@@ -541,8 +556,9 @@ def _set_legs_vue(cdp, legs):
       }
       const dc = dateComps[i];
       if (dc) {
-        if (leg.begin) { dc.showValueStart = leg.begin; dc.showValueStartList = [leg.begin]; }
-        if (leg.end) { dc.showValueEnd = leg.end; dc.showValueEndList = [leg.end]; }
+        if (leg.begin) { dc.showValueStart = leg.begin; dc.showValueStartList = [leg.begin]; dc.startTime = leg.begin; dc.beginTime = leg.begin; if (dc.$set) { dc.$set(dc, 'showValueStart', leg.begin); } }
+        if (leg.end) { dc.showValueEnd = leg.end; dc.showValueEndList = [leg.end]; dc.endTime = leg.end; if (dc.$set) { dc.$set(dc, 'showValueEnd', leg.end); } }
+        dc.showValue = [leg.begin, leg.end].filter(Boolean).join(' - ');
         if (dc.$forceUpdate) dc.$forceUpdate();
       }
     });
@@ -553,6 +569,7 @@ def _set_legs_vue(cdp, legs):
 })()
 """
     return cdp.evaluate(js.replace("LEGS_JSON", json.dumps(payload, ensure_ascii=False)))
+
 
 
 def run_resubmit(args) -> int:
@@ -581,7 +598,7 @@ def run_resubmit(args) -> int:
             "card:c.textContent.replace(/\s+/g,' ').slice(0,200)}})()")
         if not rect:
             emit({"error": "历史卡片元素未找到（页面改版），未乱点"}); return 1
-        time.sleep(1); _cdp_click(cdp, rect)
+        time.sleep(1); _cdp_click(cdp, rect, '历史卡片')
         if not _wait(cdp, "location.hash.includes('busTripApproveDetail')"):
             emit({"error": "点卡片未进详情，已停下", "sourceCard": rect.get("card")}); return 1
         time.sleep(2)
@@ -595,7 +612,7 @@ def run_resubmit(args) -> int:
             "const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
         if not rect:
             emit({"error": "详情页无「更多」按钮，已停下"}); return 1
-        time.sleep(1); _cdp_click(cdp, rect)
+        time.sleep(1); _cdp_click(cdp, rect, '更多')
         if not _wait(cdp, "document.body.innerText.includes('重新提交')", 10):
             emit({"error": "「更多」菜单无「重新提交」，已停下"}); return 1
         rect = cdp.evaluate(
@@ -605,7 +622,7 @@ def run_resubmit(args) -> int:
             "const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
         if not rect:
             emit({"error": "「重新提交」元素未定位，已停下"}); return 1
-        _cdp_click(cdp, rect)
+        _cdp_click(cdp, rect, '重新提交')
         if not _wait(cdp, "location.hash.includes('submitApply') || document.body.innerText.includes('出差理由')", 15):
             emit({"error": "点「重新提交」后表单未出现，已停下，未提交"}); return 1
         time.sleep(2)
@@ -616,6 +633,9 @@ def run_resubmit(args) -> int:
         result = call_tool(cdp, "travel-fill-draft", fill_args, args.timeout)
         vue_result = _set_legs_vue(cdp, legs)
         time.sleep(2)
+        still_form = cdp.evaluate("location.hash.includes('submitApply')")
+        if not still_form:
+            emit({"error": "流程末断言失败：不在表单页，可能已离开/提交，已停下"}); return 1
         readback = cdp.evaluate(
             "(()=>{const t=document.body.innerText;return t.slice(0,1200)})()")
         emit({"ok": not (isinstance(result, dict) and result.get("error"))
