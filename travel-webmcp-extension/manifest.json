@@ -1,0 +1,28 @@
+{
+  "content_scripts": [
+    {
+      "js": [
+        "content.js"
+      ],
+      "matches": [
+        "https://newtravel.iccec.cn/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "在交建通差旅页面注入 WebMCP 式结构化工具：只读探查 + 填草稿（不提交）。源码在 Perry 手里，版本锁定，不存凭证、不外联。",
+  "host_permissions": [
+    "https://newtravel.iccec.cn/*",
+    "https://travel-task.xuhomenas.top/*"
+  ],
+  "manifest_version": 3,
+  "name": "交建通差旅结构化工具 (Perry 自有)",
+  "version": "0.7.0",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "交建通差旅工具"
+  }
+}
