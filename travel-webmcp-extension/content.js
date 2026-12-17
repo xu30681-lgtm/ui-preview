@@ -49,7 +49,14 @@
       const opts = [...document.querySelectorAll("li,div,span,p,button")].filter(
         (e) => visible(e) && norm(e.textContent) === norm(wanted) && e.children.length <= 2
       );
-      if (opts.length) { opts[opts.length - 1].click(); await sleep(300); return true; }
+      if (opts.length) {
+        opts[opts.length - 1].click(); await sleep(400);
+        // 真机实测：出行方式/城市弹层选完须点「确定」才生效
+        const okBtn = [...document.querySelectorAll("button,div,span")].filter(
+          (e) => visible(e) && norm(e.textContent) === "确定" && e.children.length <= 1).pop();
+        if (okBtn) { okBtn.click(); await sleep(500); }
+        return true;
+      }
     }
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     return false;
@@ -175,8 +182,32 @@
         if (!traveler) return { error: "缺少 traveler（出差人姓名），未做任何点击" };
         if (!reason && !legs.length) return { error: "reason 与 legs 至少给一项，未做任何点击" };
         // 已在表单页时不找历史单，避免误点；要求先回我的申请/历史列表
-        const found = findResubmitButton(traveler);
-        if (!found) return { error: `未找到「${traveler}」历史单的「重新提交」按钮（请确认在我的申请/历史列表页且该人有历史单），未乱点` };
+        let found = findResubmitButton(traveler);
+        if (!found) {
+          const entry = [...document.querySelectorAll("button,a,span,div,p")].filter(
+            (e) => visible(e) && ["更多申请", "我的申请"].includes(norm(e.textContent)) && e.children.length <= 2)
+            .sort((a, b) => norm(a.textContent) === "更多申请" ? -1 : 1).shift();
+          if (entry) {
+            entry.click();
+            const deadline = Date.now() + 8000;
+            while (Date.now() < deadline && !found) { await sleep(300); found = findResubmitButton(traveler); }
+          }
+        }
+        if (!found) {
+          const cards = [...document.querySelectorAll("div,li")].filter((e) => visible(e)
+            && (e.textContent || "").includes("出行人") && (e.textContent || "").includes(traveler)
+            && (e.textContent || "").length < 800);
+          const inner = cards.sort((a, b) => a.textContent.length - b.textContent.length)[0];
+          // 真机实测：最小匹配是卡内「出行人」行，点它无效；须爬到整卡 .applyItem-box
+          const card = inner && (inner.closest(".applyItem-box") || inner.closest(".batch-apply-item-card") || inner);
+          if (card) {
+            card.scrollIntoView({ block: "center" });
+            card.click();
+            const deadline2 = Date.now() + 8000;
+            while (Date.now() < deadline2 && !found) { await sleep(300); found = findResubmitButton(traveler) || findResubmitButton(""); }
+          }
+        }
+        if (!found) return { error: `未找到「${traveler}」历史单的「重新提交」按钮（已尝试进入我的申请并打开历史单），未乱点`, excerpt: (document.body.innerText || "").slice(0, 800) };
         found.btn.click();
         if (!(await waitForApplyForm())) return { error: "点「重新提交」后表单未出现（页面可能已改版或需登录），已停下，未提交", sourceCard: found.cardText };
         const LEG_FIELDS = [["mode", "出行方式"], ["from", "出发城市"], ["to", "到达城市"], ["start", "开始时间"], ["end", "结束时间"]];
