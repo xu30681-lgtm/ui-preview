@@ -235,7 +235,7 @@ def wait_page_target(port: int, timeout: float = 20.0) -> str:
                     return t["webSocketDebuggerUrl"]
         except Exception:
             pass
-        time.sleep(0.3)
+        time.sleep(0.1)
     raise TimeoutError("Chromium DevTools 端口未就绪")
 
 
@@ -279,7 +279,7 @@ def open_session(args):
         deadline = time.time() + args.timeout
         state = {}
         while time.time() < deadline:
-            time.sleep(0.5)
+            time.sleep(0.15)
             try:
                 state = cdp.evaluate(
                     "({url: location.href, title: document.title, "
@@ -355,7 +355,7 @@ def _wait(cdp, expr, timeout=20.0):
                 return True
         except Exception:
             pass
-        time.sleep(0.5)
+        time.sleep(0.1)
     return False
 
 def _pick_date(cdp, label, nth, datestr):
@@ -575,6 +575,7 @@ def _set_legs_vue(cdp, legs):
 def run_resubmit(args) -> int:
     """历史单重新提交：CDP 真鼠标点卡片→更多→重新提交（合成 click 无效，2026-12-17 真机实测），
     进表单后调 travel-fill-draft 只改理由/行程，停提交前。"""
+    _t0, _marks = time.perf_counter(), {}
     traveler = str(args.tool_args.get("traveler") or "").strip()
     if not traveler:
         emit({"error": "缺少 traveler，未做任何点击"}); return 1
@@ -582,14 +583,21 @@ def run_resubmit(args) -> int:
     if err:
         emit(err); return 2 if err.get("error") == "SESSION_EXPIRED" else 1
     proc, cdp = session
+    _marks["open_session"] = round((time.perf_counter() - _t0) * 1000)
     try:
         cdp.call("Emulation.setDeviceMetricsOverride",
                  {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True})
         cdp.evaluate("(()=>{const e=[...document.querySelectorAll('button,a,span,div,p')]"
                      ".filter(e=>(e.textContent||'').trim()==='更多申请'&&e.children.length<=2);"
                      "e[0]&&e[0].click();return e.length})()")
-        if not _wait(cdp, f"location.hash.includes('approveIndex') && document.body.innerText.includes({json.dumps(traveler, ensure_ascii=False)})"):
-            emit({"error": f"申请列表未出现「{traveler}」历史单，未乱点"}); return 1
+        list_cond = f"location.hash.includes('approveIndex') && document.body.innerText.includes({json.dumps(traveler, ensure_ascii=False)})"
+        if not _wait(cdp, list_cond, 8):
+            cdp.evaluate("(()=>{const e=[...document.querySelectorAll('button,a,span,div,p')]"
+                         ".filter(e=>(e.textContent||'').trim()==='更多申请'&&e.children.length<=2);"
+                         "e[0]&&e[0].click();return e.length})()")
+            if not _wait(cdp, list_cond, 12):
+                emit({"error": f"申请列表未出现「{traveler}」历史单，未乱点"}); return 1
+        _marks["list_wait"] = round((time.perf_counter() - _t0) * 1000)
         rect = cdp.evaluate(
             "(()=>{const c=[...document.querySelectorAll('.applyItem-box')]"
             f".find(e=>(e.textContent||'').includes({json.dumps(traveler, ensure_ascii=False)}));"
@@ -598,13 +606,25 @@ def run_resubmit(args) -> int:
             "card:c.textContent.replace(/\s+/g,' ').slice(0,200)}})()")
         if not rect:
             emit({"error": "历史卡片元素未找到（页面改版），未乱点"}); return 1
-        time.sleep(1); _cdp_click(cdp, rect, '历史卡片')
+        time.sleep(0.4)  # scrollIntoView 滚动稳定后再取坐标（删此等待实测点不进详情）
+        rect2 = cdp.evaluate(
+            "(()=>{const c=[...document.querySelectorAll('.applyItem-box')]"
+            f".find(e=>(e.textContent||'').includes({json.dumps(traveler, ensure_ascii=False)}));"
+            "if(!c)return null;const r=c.getBoundingClientRect();"
+            "return {x:r.left+r.width/2,y:r.top+50}})()")
+        _cdp_click(cdp, rect2 or rect, '历史卡片')
         if not _wait(cdp, "location.hash.includes('busTripApproveDetail')"):
             emit({"error": "点卡片未进详情，已停下", "sourceCard": rect.get("card")}); return 1
-        time.sleep(2)
+        detail_cond = (
+            "location.hash.includes('busTripApproveDetail') "
+            f"&& document.body.innerText.includes({json.dumps(traveler, ensure_ascii=False)}) "
+            "&& [...document.querySelectorAll('button,a,span,div')].some(e=>(e.textContent||'').trim()==='更多')"
+        )
+        _wait(cdp, detail_cond, 15)
         detail = cdp.evaluate("document.body.innerText.slice(0,800)") or ""
         if traveler not in detail:
             emit({"error": f"进错详情（非{traveler}），已停下未操作", "detailHead": detail[:200]}); return 1
+        _marks["detail"] = round((time.perf_counter() - _t0) * 1000)
         rect = cdp.evaluate(
             "(()=>{const e=[...document.querySelectorAll('button,a,span,div')]"
             ".filter(e=>(e.textContent||'').trim()==='更多');if(!e.length)return null;"
@@ -612,9 +632,25 @@ def run_resubmit(args) -> int:
             "const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()")
         if not rect:
             emit({"error": "详情页无「更多」按钮，已停下"}); return 1
-        time.sleep(1); _cdp_click(cdp, rect, '更多')
-        if not _wait(cdp, "document.body.innerText.includes('重新提交')", 10):
-            emit({"error": "「更多」菜单无「重新提交」，已停下"}); return 1
+        _wait(cdp, "document.body.innerText.includes('审批记录')", 10)
+        time.sleep(0.8)  # 详情页渲染稳定（太早点「更多」菜单不开，2026-12-17 实测）
+        rect = cdp.evaluate(
+            "(()=>{const e=[...document.querySelectorAll('button,a,span,div')]"
+            ".filter(e=>(e.textContent||'').trim()==='更多');if(!e.length)return null;"
+            "const t=e[e.length-1];const r=t.getBoundingClientRect();"
+            "return {x:r.left+r.width/2,y:r.top+r.height/2}})()") or rect
+        _cdp_click(cdp, rect, '更多')
+        if not _wait(cdp, "document.body.innerText.includes('重新提交')", 3):
+            # 菜单未开才重试：仍在详情页且菜单项不存在，重取坐标（Quick 评审）
+            if cdp.evaluate("location.hash.includes('busTripApproveDetail') && !document.body.innerText.includes('重新提交')"):
+                rect = cdp.evaluate(
+                    "(()=>{const e=[...document.querySelectorAll('button,a,span,div')]"
+                    ".filter(e=>(e.textContent||'').trim()==='更多');if(!e.length)return null;"
+                    "const t=e[e.length-1];const r=t.getBoundingClientRect();"
+                    "return {x:r.left+r.width/2,y:r.top+r.height/2}})()") or rect
+                _cdp_click(cdp, rect, '更多')
+            if not _wait(cdp, "document.body.innerText.includes('重新提交')", 7):
+                emit({"error": "「更多」菜单无「重新提交」，已停下"}); return 1
         rect = cdp.evaluate(
             "(()=>{const e=[...document.querySelectorAll('button,a,span,div,li')]"
             ".filter(e=>(e.textContent||'').trim()==='重新提交'&&e.children.length<=2);"
@@ -623,16 +659,31 @@ def run_resubmit(args) -> int:
         if not rect:
             emit({"error": "「重新提交」元素未定位，已停下"}); return 1
         _cdp_click(cdp, rect, '重新提交')
-        if not _wait(cdp, "location.hash.includes('submitApply') || document.body.innerText.includes('出差理由')", 15):
-            emit({"error": "点「重新提交」后表单未出现，已停下，未提交"}); return 1
-        time.sleep(2)
+        if not _wait(cdp, "location.hash.includes('submitApply')", 4):
+            # 仍在详情页且菜单项仍在才重试，重取坐标，防误点新页面（Quick 评审硬问题）
+            if cdp.evaluate("location.hash.includes('busTripApproveDetail') && document.body.innerText.includes('重新提交')"):
+                rect = cdp.evaluate(
+                    "(()=>{const e=[...document.querySelectorAll('button,a,span,div,li')]"
+                    ".filter(e=>(e.textContent||'').trim()==='重新提交'&&e.children.length<=2);"
+                    "if(!e.length)return null;const t=e[e.length-1];"
+                    "const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()") or rect
+                _cdp_click(cdp, rect, '重新提交')
+            if not _wait(cdp, "location.hash.includes('submitApply')", 11):
+                emit({"error": "点「重新提交」后表单未出现，已停下，未提交"}); return 1
+        _wait(cdp, "document.body.innerText.includes('出差理由') && document.querySelector('textarea,input')", 10)
+        _marks["form"] = round((time.perf_counter() - _t0) * 1000)
         fill_args = {}
         if args.tool_args.get("reason"):
             fill_args["出差理由"] = args.tool_args["reason"]
         legs = args.tool_args.get("legs") or []
         result = call_tool(cdp, "travel-fill-draft", fill_args, args.timeout)
+        _marks["fill"] = round((time.perf_counter() - _t0) * 1000)
+        if legs:  # 等行程组件渲染齐（太早赋值第二段不存在，2026-12-17 实测）
+            _wait(cdp, "(()=>{for(const e of document.querySelectorAll('*')){const v=e.__vue__;"
+                       f"if(v&&Array.isArray(v.dataList)&&v.dataList.length>={len(legs)})return true}}return false}})()", 8)
         vue_result = _set_legs_vue(cdp, legs)
-        time.sleep(2)
+        _marks["vue"] = round((time.perf_counter() - _t0) * 1000)
+        time.sleep(0.3)
         still_form = cdp.evaluate("location.hash.includes('submitApply')")
         if not still_form:
             emit({"error": "流程末断言失败：不在表单页，可能已离开/提交，已停下"}); return 1
@@ -642,6 +693,7 @@ def run_resubmit(args) -> int:
               and not (isinstance(vue_result, dict) and vue_result.get("error")),
               "traveler": traveler, "fill": result, "vue": vue_result,
               "formExcerpt": readback,
+              "timing_ms": _marks,
               "note": "草稿已填，停在提交前，未提交"})
         return 0 if not (isinstance(result, dict) and result.get("error")) else 1
     finally:
